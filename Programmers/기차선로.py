@@ -70,47 +70,87 @@ def solution(grid: list) -> int:
           
         return True
 
+    def check_entire_grid() -> bool:
         """
-        격자 배치가 완료된 시점에 호출되어, (0, 0)에서 시작해 
-        open(1) 방향으로만 DFS 연쇄 탐색을 진행하여 (n-1, m-1)에 도달하는지 검증함.
+        격자 배치가 완료된 시점에 호출되어, (0, 0)에서 시작하여 
+        기차 선로를 따라 이동하며 도착점 (n-1, m-1)에 도달하는지, 
+        그리고 모든 배치된 선로를 통과하고 십자 선로(3)는 가로/세로 양방향 모두 지났는지 검증함.
         """
-        # 사이클로 인한 무한 루프를 방지하기 위한 DFS 전용 방문 배열
-        visited_dfs = [[False] * m for _ in range(n)]
-        visited_dfs[0][0] = True
-        reached_destination = False
+        visited_cells = set()
+        cross_horiz = set()
+        cross_vert = set()
         
-        def path_dfs(r: int, c: int):
-            nonlocal reached_destination
-            # 이미 목적지에 도달했거나 중복 방문이면 탐색 중단
-            if reached_destination or visited_dfs[r][c]:
-                return
-                
-            visited_dfs[r][c] = True
+        # 시작점 타일 유효성 검사
+        start_tile = grid[0][0]
+        if start_tile <= 0 or start_tile > 7:
+            return False
             
-            # 목적지 (n-1, m-1)에 도달한 경우 플래그 설정 후 반환
-            if r == n - 1 and c == m - 1:
-                reached_destination = True
-                return
-                
-            curr_status = road[grid[r][c]]
+        visited_cells.add((0, 0))
+        r, c = 0, 0
+        
+        # 기차는 (1, 1)에서 오른쪽(동쪽) 방향으로 출발함
+        start_status = road[start_tile]
+        if start_status[1] != 1:
+            return False
             
-            # 현재 타일의 4방향을 검사하여 open(1)인 방향으로 전진
-            for d in range(4):
-                if curr_status[d] == 1: # 연결된 방향만 검사
-                    nr, nc = r + dr[d], c + dc[d]
+        d = 1 # exiting East from (0, 0)
+        
+        # 무한 루프 방지를 위해 최대 이동 횟수 제한 (격자 크기의 몇 배 정도)
+        max_steps = n * m * 2 + 10
+        for _ in range(max_steps):
+            nr, nc = r + dr[d], c + dc[d]
+            if not (0 <= nr < n and 0 <= nc < m):
+                if r == n - 1 and c == m - 1:
+                    break # 성공적으로 격자 밖으로 빠져나감
+                else:
+                    return False
                     
-                    # 격자 내부에 존재하고 장애물(-1)이 아닌 경우에만 진행 가능
-                    if 0 <= nr < n and 0 <= nc < m and grid[nr][nc] != -1 and not visited_dfs[nr][nc]:
-                        opp_status = road[grid[nr][nc]]
-                        opp_d = (d + 2) % 4  # 맞은편 타일의 진입 방향 인덱스
-                        
-                        # 상대방 타일도 나를 향해 open(1) 상태여야 완벽한 선로 연결임
-                        if opp_status[opp_d] == 1:
-                            path_dfs(nr, nc)
-
-        # 시작점 (0, 0)에서 선로 추적 DFS 탐색 시작
-        path_dfs(0, 1)
-        return reached_destination
+            tile = grid[nr][nc]
+            if tile <= 0 or tile > 7:
+                return False
+                
+            opp_d = (d + 2) % 4
+            tile_status = road[tile]
+            if tile_status[opp_d] != 1:
+                return False
+                
+            # 다음 진출 방향 결정
+            if tile == 3: # 십자 사거리
+                out_d = d
+                if d in (1, 3):
+                    cross_horiz.add((nr, nc))
+                else:
+                    cross_vert.add((nr, nc))
+            else:
+                out_d = -1
+                for od in range(4):
+                    if od != opp_d and tile_status[od] == 1:
+                        out_d = od
+                        break
+                if out_d == -1:
+                    return False
+                    
+            visited_cells.add((nr, nc))
+            r, c = nr, nc
+            d = out_d
+        else:
+            return False
+            
+        if not (r == n - 1 and c == m - 1):
+            return False
+            
+        # 격자 내에 배치된 모든 선로(1~7번)가 실제로 방문되었는지 확인
+        for tr in range(n):
+            for tc in range(m):
+                t = grid[tr][tc]
+                if 1 <= t <= 7:
+                    if (tr, tc) not in visited_cells:
+                        return False
+                    if t == 3:
+                        if (tr, tc) not in cross_horiz or (tr, tc) not in cross_vert:
+                            return False
+                            
+        return True
 
     def backtrack(r: int, c: int):
         """
@@ -125,8 +165,8 @@ def solution(grid: list) -> int:
             
         # [종료 조건] 격자의 모든 셀을 순회 완료한 경우
         if r == n:
-            # if check_entire_grid():
-            total_methods += 1
+            if check_entire_grid():
+                total_methods += 1
             return
 
         # Case 1: 장애물(-1)이거나 이미 고정된 road(시작점 등)가 있는 칸인 경우
@@ -155,8 +195,8 @@ def solution(grid: list) -> int:
     return total_methods
 
 # 샘플
-# print(solution([[1, 0, -1], [0, 0, 7], [0, 0, 2]])) # 2
-# print(solution([[1, 0, 0, 0, 0, -1, -1], [-1, 0, 0, 1, 0, 0, 1]])) # 2
-# print(solution([[1, 0, 0, 0, 0], [0, 0, 3, 0, 2], [0, 0, 0, 0, 2]])) # 4
-# print(solution([[1, -1, 0, 0], [-1, 0, 0, 0], [0, 0, 0, -1], [0, 0, -1, 1]])) # 0
+print(solution([[1, 0, -1], [0, 0, 7], [0, 0, 2]])) # 2
+print(solution([[1, 0, 0, 0, 0, -1, -1], [-1, 0, 0, 1, 0, 0, 1]])) # 2
+print(solution([[1, 0, 0, 0, 0], [0, 0, 3, 0, 2], [0, 0, 0, 0, 2]])) # 4
+print(solution([[1, -1, 0, 0], [-1, 0, 0, 0], [0, 0, 0, -1], [0, 0, -1, 1]])) # 0
 print(solution(	[[1, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 1]])) # 644
